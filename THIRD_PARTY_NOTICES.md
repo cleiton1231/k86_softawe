@@ -38,11 +38,11 @@ A configuração `electron-builder.yml` já:
 1. Inclui `LICENSE` e `THIRD_PARTY_NOTICES.md` em `resources/`.
 2. Inclui `LICENSE.electron.txt` e `LICENSES.chromium.html` na raiz do
    `release/win-unpacked/` (o instalador NSIS leva esses arquivos).
-3. Empacota o `node-hid` fora do ASAR (`app.asar.unpacked`) com os prebuilds
-   N-API.
+3. Empacota apenas o prebuild `HID-win32-x64` do `node-hid` fora do ASAR
+   (`app.asar.unpacked`); o JavaScript do módulo fica no ASAR.
 4. Aplica os fuses do Electron para desabilitar `runAsNode`, `NODE_OPTIONS` e
-   inspeção por linha de comando, habilitar criptografia de cookies e carregar
-   o app somente do ASAR.
+   inspeção por linha de comando, habilitar criptografia de cookies, habilitar
+   a validação de integridade do ASAR e carregar o app somente do ASAR.
 
 Antes de publicar um binário amplamente:
 

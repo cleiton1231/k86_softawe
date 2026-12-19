@@ -1,6 +1,7 @@
 appId: com.k86studio.app
 productName: K86 Studio
 copyright: Copyright © 2026 K86 Studio contributors
+publish: null
 
 directories:
   output: release
@@ -12,9 +13,10 @@ files:
   - assets/k86.ico
   - package.json
 
-asar: true
+asar:
+  smartUnpack: false
 asarUnpack:
-  - node_modules/node-hid/**
+  - node_modules/node-hid/prebuilds/HID-win32-x64/**
 
 extraResources:
   - from: LICENSE
@@ -47,4 +49,5 @@ electronFuses:
   enableCookieEncryption: true
   enableNodeOptionsEnvironmentVariable: false
   enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
   onlyLoadAppFromAsar: true

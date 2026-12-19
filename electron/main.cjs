@@ -7,6 +7,7 @@ const { K86HidDevice } = require("./k86-hid.cjs");
 
 const DEV_SERVER_URL = "http://127.0.0.1:5173";
 const DEV = !app.isPackaged && process.argv.includes("--dev");
+const SMOKE = process.env.K86_SMOKE === "1";
 const DIST_DIR = path.join(__dirname, "..", "dist");
 const DIST_INDEX = path.join(DIST_DIR, "index.html");
 const FEATURE_BYTES = 64;
@@ -214,7 +215,54 @@ function createWindow() {
   }
 }
 
-const gotLock = app.requestSingleInstanceLock();
+function runSmoke() {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  let result;
+  try {
+    const hid = require("node-hid");
+    result = {
+      smoke: true,
+      index: fs.existsSync(DIST_INDEX),
+      icon: fs.existsSync(path.join(__dirname, "..", "assets", "k86.ico")),
+      hidDevices: hid.devices().length,
+    };
+  } catch (error) {
+    result = {
+      smoke: true,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+
+  let outputOk = true;
+  const output = process.env.K86_SMOKE_OUT;
+  if (output) {
+    try {
+      const target = path.resolve(output);
+      const relative = path.relative(path.resolve(os.tmpdir()), target);
+      if (relative.startsWith("..") || path.isAbsolute(relative)) {
+        throw new Error("K86_SMOKE_OUT deve ficar dentro da pasta temporária");
+      }
+      fs.writeFileSync(target, JSON.stringify(result));
+    } catch (error) {
+      outputOk = false;
+      console.error(
+        "K86 smoke: falha ao escrever K86_SMOKE_OUT:",
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  }
+
+  console.log(JSON.stringify(result));
+  const ok =
+    outputOk &&
+    result.index === true &&
+    result.icon === true &&
+    typeof result.hidDevices === "number";
+  app.exit(ok ? 0 : 1);
+}
+
+const gotLock = SMOKE || app.requestSingleInstanceLock();
 
 if (!gotLock) {
   app.quit();
@@ -228,27 +276,8 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
-    if (process.env.K86_SMOKE === "1") {
-      const fs = require("node:fs");
-      const output = process.env.K86_SMOKE_OUT;
-      let result;
-      try {
-        const hid = require("node-hid");
-        result = {
-          smoke: true,
-          index: fs.existsSync(DIST_INDEX),
-          icon: fs.existsSync(path.join(__dirname, "..", "assets", "k86.ico")),
-          hidDevices: hid.devices().length,
-        };
-      } catch (error) {
-        result = {
-          smoke: true,
-          error: error instanceof Error ? error.message : String(error),
-        };
-      }
-      if (output) fs.writeFileSync(output, JSON.stringify(result));
-      console.log(JSON.stringify(result));
-      app.exit(result.index && result.icon ? 0 : 1);
+    if (SMOKE) {
+      runSmoke();
       return;
     }
 

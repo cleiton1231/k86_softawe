@@ -22,9 +22,7 @@
     "package:win": "npm run build && electron-builder --win --x64"
   },
   "dependencies": {
-    "node-hid": "^3.4.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "node-hid": "^3.4.0"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.0",
@@ -36,6 +34,8 @@
     "electron": "^45.3.1",
     "electron-builder": "^26.18.0",
     "jsdom": "^25.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
     "typescript": "^5.7.0",
     "vite": "^6.0.0",
     "vitest": "^2.1.0",

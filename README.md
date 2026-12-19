@@ -129,14 +129,18 @@ O instalador NSIS é gerado com Electron Builder:
 npm.cmd run package:win
 ```
 
-- **Artefato:** `release\K86-Studio-Setup-0.1.0.exe` (~123,5 MB)
-- **SHA-256:** `FDA37A3FE1C0CA43126435649707BF0AEF33D81CDC7C1093B621CAFEAA68C34F`
+- **Artefato:** `release\K86-Studio-Setup-0.1.0.exe` (~122,7 MB)
+- **SHA-256:** `1297A86A2B6007C077EF188E641893A4D8411AF130EFC96C8126CF9DBF0FCD37`
 - **Sem assinatura de código:** o Windows SmartScreen pode avisar; use “Mais
   informações” → “Executar assim mesmo” se confiar no arquivo.
-- O `node-hid` fica fora do ASAR (`app.asar.unpacked`) e usa os prebuilds N-API;
-  `npmRebuild` fica desligado para não chamar `node-gyp`.
+- **Sem publicação automática:** `publish: null` no `electron-builder.yml`; o
+  build não publica em lugar nenhum.
+- Apenas o prebuild `HID-win32-x64` do `node-hid` fica fora do ASAR
+  (`app.asar.unpacked`); o JavaScript do módulo fica no ASAR. `npmRebuild` fica
+  desligado para não chamar `node-gyp`.
 - Fuses aplicados: `RunAsNode` desligado, `NODE_OPTIONS` bloqueado, inspeção por
-  CLI desligada, criptografia de cookies ligada e `OnlyLoadAppFromAsar` ligado.
+  CLI desligada, criptografia de cookies ligada, validação de integridade do
+  ASAR ligada e `OnlyLoadAppFromAsar` ligado.
 - O instalador cria atalhos “K86 Studio” na área de trabalho e no Menu Iniciar
   apontando para o executável instalado. O atalho atual criado manualmente
   continua apontando para o projeto em `node_modules`; depois de instalar, o
@@ -148,11 +152,16 @@ npm.cmd run package:win
 ```powershell
 $env:K86_SMOKE = "1"
 $env:K86_SMOKE_OUT = "$env:TEMP\k86-smoke.json"
-Start-Process ".\release\win-unpacked\K86 Studio.exe" -Wait -WindowStyle Hidden
+$proc = Start-Process ".\release\win-unpacked\K86 Studio.exe" -Wait -PassThru -WindowStyle Hidden
 Remove-Item Env:K86_SMOKE, Env:K86_SMOKE_OUT
+if ($proc.ExitCode -ne 0) { throw "smoke test falhou" }
 Get-Content "$env:TEMP\k86-smoke.json"
 # {"smoke":true,"index":true,"icon":true,"hidDevices":20}
 ```
+
+O smoke test só é executado quando `K86_SMOKE=1`; ele ignora o
+single-instance lock, não cria `BrowserWindow`, não abre o HID e só escreve
+`K86_SMOKE_OUT` dentro da pasta temporária do sistema.
 
 A instalação gráfica do NSIS não foi executada automaticamente para não abrir
 janelas durante o uso do usuário; o instalador e o pacote descompactado foram

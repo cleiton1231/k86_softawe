@@ -1,19 +1,19 @@
-# Editor de GIF (seleção, enquadramento e preview) — Implementation Plan
+﻿# Editor de GIF (seleÃ§Ã£o, enquadramento e preview) â€” Implementation Plan
 
-**Goal:** Permitir carregar GIFs com mais de 106 frames, escolher até 106 frames, ajustar delay e enquadramento (`cover`/`contain`) e ver um preview animado antes de enviar para a tela do K86.
-**Approach:** Um módulo puro de seleção; `decodeScreenFile` passa a aceitar `fit` e a decodificar até 400 frames; o hook mantém seleção/fit e filtra os frames no envio; a página Screen ganha controles e playback do preview em canvas.
-**Spec:** aprovação do usuário em 2026-12-19 (mensagem “pode fazer” após a lista de melhorias).
+**Goal:** Permitir carregar GIFs com mais de 106 frames, escolher atÃ© 106 frames, ajustar delay e enquadramento (`cover`/`contain`) e ver um preview animado antes de enviar para a tela do K86.
+**Approach:** Um mÃ³dulo puro de seleÃ§Ã£o; `decodeScreenFile` passa a aceitar `fit` e a decodificar atÃ© 400 frames; o hook mantÃ©m seleÃ§Ã£o/fit e filtra os frames no envio; a pÃ¡gina Screen ganha controles e playback do preview em canvas.
+**Spec:** aprovaÃ§Ã£o do usuÃ¡rio em 2026-12-19 (mensagem â€œpode fazerâ€ apÃ³s a lista de melhorias).
 
 ## Global Constraints
 
-- Tela 240×135, RGB565 coluna-maior; limite da tela = 106 frames; delay 0..255 ms.
-- Nenhuma dependência nova; nenhuma chamada de rede; nenhuma janela Electron durante a implementação.
-- Strings da UI em português; manter o comportamento existente para imagens estáticas e GIFs com até 106 frames.
-- Cada task termina com testes verdes e commit próprio.
+- Tela 240Ã—135, RGB565 coluna-maior; limite da tela = 106 frames; delay 0..255 ms.
+- Nenhuma dependÃªncia nova; nenhuma chamada de rede; nenhuma janela Electron durante a implementaÃ§Ã£o.
+- Strings da UI em portuguÃªs; manter o comportamento existente para imagens estÃ¡ticas e GIFs com atÃ© 106 frames.
+- Cada task termina com testes verdes e commit prÃ³prio.
 
 ---
 
-## Task 1: Seleção de frames (pura)
+## Task 1: SeleÃ§Ã£o de frames (pura)
 
 **Files:**
 - Create: `src/screen/selection.ts`
@@ -24,7 +24,7 @@
 - `toggleFrame(selected: number[], index: number, total: number, limit: number): number[]`
 - `selectionDelayMs(originalDelayMs: number, totalFrames: number, selectedCount: number): number`
 
-- [ ] Step 1: escrever `src/screen/selection.test.ts`:
+- [x] Step 1: escrever `src/screen/selection.test.ts`:
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -74,14 +74,14 @@ describe("toggleFrame", () => {
 });
 ```
 
-- [ ] Step 2: rodar `npm.cmd run test:run -- src/screen/selection.test.ts` e confirmar FAIL por módulo/testes ausentes.
-- [ ] Step 3: implementar `selection.ts` com seleção uniforme `Math.round(i * (total - 1) / (limit - 1))`, delay `clamp(round(original * total / selectedCount))` e `toggleFrame` mantendo `1..limit` itens únicos e ordenados.
-- [ ] Step 4: rodar o teste e confirmar PASS.
-- [ ] Step 5: commit `test: cover frame selection helpers` / `feat: add frame selection helpers`.
+- [x] Step 2: rodar `npm.cmd run test:run -- src/screen/selection.test.ts` e confirmar FAIL por mÃ³dulo/testes ausentes.
+- [x] Step 3: implementar `selection.ts` com seleÃ§Ã£o uniforme `Math.round(i * (total - 1) / (limit - 1))`, delay `clamp(round(original * total / selectedCount))` e `toggleFrame` mantendo `1..limit` itens Ãºnicos e ordenados.
+- [x] Step 4: rodar o teste e confirmar PASS.
+- [x] Step 5: commit `test: cover frame selection helpers` / `feat: add frame selection helpers`.
 
 ---
 
-## Task 2: Decode com `fit` e teto de edição
+## Task 2: Decode com `fit` e teto de ediÃ§Ã£o
 
 **Files:**
 - Modify: `src/screen/decode.ts`
@@ -94,7 +94,7 @@ describe("toggleFrame", () => {
 - `export function fitContain(source: { width: number; height: number }, targetWidth?: number, targetHeight?: number): { dx: number; dy: number; dw: number; dh: number }`
 - `export function decodeScreenFile(file: File, options?: { fit?: ScreenFit }): Promise<ScreenAnimation>`
 
-- [ ] Step 1: adicionar a `decode.test.ts`:
+- [x] Step 1: adicionar a `decode.test.ts`:
 
 ```ts
 it("accepts up to 400 decodable frames but rejects 401", () => {
@@ -118,18 +118,18 @@ it("computes centered contain rectangles with black bars", () => {
 });
 ```
 
-- [ ] Step 2: rodar `decode.test.ts`, confirmar FAIL por funções ausentes.
-- [ ] Step 3: implementar:
+- [x] Step 2: rodar `decode.test.ts`, confirmar FAIL por funÃ§Ãµes ausentes.
+- [x] Step 3: implementar:
   - `assertDecodableFrames` substitui `assertFrameBudget` dentro de `decodeGif` (o limite de 106 continua no envio/`assertFrameBudget`).
   - `fitContain` usa `scale = min(tw/sw, th/sh)` e centraliza.
-  - O canvas único passa a receber `fit`: no modo `contain` pinta fundo preto e desenha o frame inteiro centralizado; no `cover` mantém o crop atual.
-  - `decodeScreenFile(file, { fit = "cover" })` propaga o fit para GIF e imagem estática.
-- [ ] Step 4: rodar `decode.test.ts` e confirmar PASS.
-- [ ] Step 5: commit `feat: support contain fit and larger GIF sources in decoder`.
+  - O canvas Ãºnico passa a receber `fit`: no modo `contain` pinta fundo preto e desenha o frame inteiro centralizado; no `cover` mantÃ©m o crop atual.
+  - `decodeScreenFile(file, { fit = "cover" })` propaga o fit para GIF e imagem estÃ¡tica.
+- [x] Step 4: rodar `decode.test.ts` e confirmar PASS.
+- [x] Step 5: commit `feat: support contain fit and larger GIF sources in decoder`.
 
 ---
 
-## Task 3: Estado de edição no hook
+## Task 3: Estado de ediÃ§Ã£o no hook
 
 **Files:**
 - Modify: `src/screen/useScreenUpload.ts`
@@ -137,10 +137,10 @@ it("computes centered contain rectangles with black bars", () => {
 
 **Interfaces:**
 - Estado `ready`/`sending` ganha `selectedFrames: number[]` e `fit: ScreenFit`.
-- Hook expõe `setFit(fit: ScreenFit): void`, `toggleSelectedFrame(index: number): void`, `autoSelect(): void`.
+- Hook expÃµe `setFit(fit: ScreenFit): void`, `toggleSelectedFrame(index: number): void`, `autoSelect(): void`.
 - `send(session)` envia `ScreenAnimation` filtrada por `selectedFrames` na ordem selecionada, com `delayMs` atual.
 
-- [ ] Step 1: adicionar testes ao `useScreenUpload.test.tsx`:
+- [x] Step 1: adicionar testes ao `useScreenUpload.test.tsx`:
 
 ```ts
 it("auto-selects 106 frames and scales the delay for a 146-frame GIF", async () => {
@@ -187,14 +187,14 @@ it("re-decodes with contain fit while preserving the selection", async () => {
 });
 ```
 
-- [ ] Step 2: rodar o arquivo e confirmar FAIL pelos novos campos/comportamentos.
-- [ ] Step 3: implementar no hook:
+- [x] Step 2: rodar o arquivo e confirmar FAIL pelos novos campos/comportamentos.
+- [x] Step 3: implementar no hook:
   - `loadFile` guarda o `File` em ref, decodifica com `{ fit: "cover" }`, chama `autoSelectFrames` e usa `selectionDelayMs` quando `total > FRAME_LIMIT`.
   - `setFit` re-decodifica o arquivo salvo com o novo fit, preservando `delayMs`, `slot`, `selectedFrames` e usando o token de decode existente.
-  - `toggleSelectedFrame` e `autoSelect` atualizam a seleção; `autoSelect` ajusta o delay só quando o total passa do limite.
-  - `send` monta a animação filtrada e usa `selectedFrames.length` como total.
-- [ ] Step 4: rodar o arquivo e confirmar PASS.
-- [ ] Step 5: commit `feat: add frame selection and fit state to screen upload`.
+  - `toggleSelectedFrame` e `autoSelect` atualizam a seleÃ§Ã£o; `autoSelect` ajusta o delay sÃ³ quando o total passa do limite.
+  - `send` monta a animaÃ§Ã£o filtrada e usa `selectedFrames.length` como total.
+- [x] Step 4: rodar o arquivo e confirmar PASS.
+- [x] Step 5: commit `feat: add frame selection and fit state to screen upload`.
 
 ---
 
@@ -206,14 +206,14 @@ it("re-decodes with contain fit while preserving the selection", async () => {
 - Test: `src/pages/Screen.test.tsx`
 
 **UI:**
-- Meta: `N frames · selecionados X/106`.
-- Timeline: botão atual com `aria-current`; frames selecionados com classe `is-selected`; excluídos com `is-excluded`.
-- Controles: `Reproduzir`/`Pausar`, `Incluir frame atual`/`Remover frame atual`, `Selecionar todos` ou `Selecionar 106 (automático)`.
+- Meta: `N frames Â· selecionados X/106`.
+- Timeline: botÃ£o atual com `aria-current`; frames selecionados com classe `is-selected`; excluÃ­dos com `is-excluded`.
+- Controles: `Reproduzir`/`Pausar`, `Incluir frame atual`/`Remover frame atual`, `Selecionar todos` ou `Selecionar 106 (automÃ¡tico)`.
 - Campo `Enquadramento` com `Cobrir (cover)` e `Conter (contain)`.
 - Aviso quando o GIF passa de 106 frames e o delay foi ajustado.
-- Preview animado cicla apenas os frames selecionados no intervalo de `delayMs`; clicar em um frame ou editar a seleção pausa o preview.
+- Preview animado cicla apenas os frames selecionados no intervalo de `delayMs`; clicar em um frame ou editar a seleÃ§Ã£o pausa o preview.
 
-- [ ] Step 1: adicionar a `Screen.test.tsx`:
+- [x] Step 1: adicionar a `Screen.test.tsx`:
 
 ```ts
 it("removes the current frame and sends only the selected frames", async () => {
@@ -258,29 +258,29 @@ it("re-decodes when the user changes the fit to contain", async () => {
 });
 ```
 
-- [ ] Step 2: rodar `Screen.test.tsx` e confirmar FAIL pelos controles ausentes.
-- [ ] Step 3: implementar a UI:
+- [x] Step 2: rodar `Screen.test.tsx` e confirmar FAIL pelos controles ausentes.
+- [x] Step 3: implementar a UI:
   - extrair `selectedFrames`, `fit` do estado;
   - adicionar `playing` + efeito `setTimeout` para ciclar `frameIndex` nos selecionados;
-  - desenhar `animation.frames[frameIndex]` (já existente) e atualizar os botões/controles;
+  - desenhar `animation.frames[frameIndex]` (jÃ¡ existente) e atualizar os botÃµes/controles;
   - `canSend` exige `selectedFrames.length > 0`; a estimativa e o total usam `selectedFrames.length`;
-  - o diálogo de confirmação informa quantos frames serão enviados quando a seleção for parcial;
+  - o diÃ¡logo de confirmaÃ§Ã£o informa quantos frames serÃ£o enviados quando a seleÃ§Ã£o for parcial;
   - estilos para `.is-selected`, `.is-excluded`, `.screen-editor-controls`, `.screen-editor-note` e `.screen-field-row` com 3 colunas.
-- [ ] Step 4: rodar `Screen.test.tsx` e confirmar PASS.
-- [ ] Step 5: commit `feat: add GIF selection, fit and animated preview to Screen`.
+- [x] Step 4: rodar `Screen.test.tsx` e confirmar PASS.
+- [x] Step 5: commit `feat: add GIF selection, fit and animated preview to Screen`.
 
 ---
 
-## Task 5: Verificação, revisão independente e publicação
+## Task 5: VerificaÃ§Ã£o, revisÃ£o independente e publicaÃ§Ã£o
 
-- [ ] Rodar `npm.cmd run typecheck`, `npm.cmd run test:run`, `npm.cmd run build`, `npm.cmd run check:build`.
-- [ ] Revisar o diff com subagente `reviewer` usando o modelo DeepSeek padrão sem fast (`opencode-go/deepseek-v4.1-flash`), passando `BASE_SHA` e `HEAD_SHA`, requisitos e método somente leitura.
-- [ ] Corrigir achados Critical/Important; repetir testes.
-- [ ] Commit final e `git push origin screen-gif:main`.
-- [ ] Atualizar `README.md` com o editor de GIF e a limitação de 400 frames de decodificação.
+- [x] Rodar `npm.cmd run typecheck`, `npm.cmd run test:run`, `npm.cmd run build`, `npm.cmd run check:build`.
+- [x] Revisar o diff com subagente `reviewer` usando o modelo DeepSeek padrÃ£o sem fast (`opencode-go/deepseek-v4.1-flash`), passando `BASE_SHA` e `HEAD_SHA`, requisitos e mÃ©todo somente leitura.
+- [x] Corrigir achados Critical/Important; repetir testes.
+- [x] Commit final e `git push origin screen-gif:main`.
+- [x] Atualizar `README.md` com o editor de GIF e a limitaÃ§Ã£o de 400 frames de decodificaÃ§Ã£o.
 
 ## Self-Review
 
-- Cobertura: seleção, delay preservando duração, fit cover/contain, preview animado, envio filtrado, aviso de limite.
-- Riscos: re-decode ao trocar fit; preservar seleção; preview de frame excluído; não quebrar imagens estáticas.
-- Sem novas dependências; sem mudança no protocolo da tela.
+- Cobertura: seleÃ§Ã£o, delay preservando duraÃ§Ã£o, fit cover/contain, preview animado, envio filtrado, aviso de limite.
+- Riscos: re-decode ao trocar fit; preservar seleÃ§Ã£o; preview de frame excluÃ­do; nÃ£o quebrar imagens estÃ¡ticas.
+- Sem novas dependÃªncias; sem mudanÃ§a no protocolo da tela.
