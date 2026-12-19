@@ -1,0 +1,50 @@
+appId: com.k86studio.app
+productName: K86 Studio
+copyright: Copyright © 2026 K86 Studio contributors
+
+directories:
+  output: release
+  buildResources: assets
+
+files:
+  - dist/**
+  - electron/**
+  - assets/k86.ico
+  - package.json
+
+asar: true
+asarUnpack:
+  - node_modules/node-hid/**
+
+extraResources:
+  - from: LICENSE
+    to: LICENSE
+  - from: THIRD_PARTY_NOTICES.md
+    to: THIRD_PARTY_NOTICES.md
+
+# node-hid ships N-API prebuilds; do not try to rebuild it with node-gyp.
+npmRebuild: false
+
+win:
+  icon: assets/k86.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: K86-Studio-Setup-${version}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: K86 Studio
+  uninstallDisplayName: K86 Studio
+
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true

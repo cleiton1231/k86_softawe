@@ -228,6 +228,30 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    if (process.env.K86_SMOKE === "1") {
+      const fs = require("node:fs");
+      const output = process.env.K86_SMOKE_OUT;
+      let result;
+      try {
+        const hid = require("node-hid");
+        result = {
+          smoke: true,
+          index: fs.existsSync(DIST_INDEX),
+          icon: fs.existsSync(path.join(__dirname, "..", "assets", "k86.ico")),
+          hidDevices: hid.devices().length,
+        };
+      } catch (error) {
+        result = {
+          smoke: true,
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+      if (output) fs.writeFileSync(output, JSON.stringify(result));
+      console.log(JSON.stringify(result));
+      app.exit(result.index && result.icon ? 0 : 1);
+      return;
+    }
+
     Menu.setApplicationMenu(null);
     hardenSession();
     registerIpc();
