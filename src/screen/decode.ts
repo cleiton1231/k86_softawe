@@ -11,11 +11,20 @@ export interface ScreenAnimation {
   frames: Uint8ClampedArray[];
 }
 
+export type ScreenFit = "cover" | "contain";
+
 export interface CoverCrop {
   sx: number;
   sy: number;
   sw: number;
   sh: number;
+}
+
+export interface ContainRect {
+  dx: number;
+  dy: number;
+  dw: number;
+  dh: number;
 }
 
 /**
@@ -41,6 +50,29 @@ export function fitToScreen(
   };
 }
 
+/**
+ * Contain fit: scale the whole source into the target and center it, leaving
+ * black bars on the remaining area.
+ */
+export function fitContain(
+  source: { width: number; height: number },
+  targetWidth = SCREEN_WIDTH,
+  targetHeight = SCREEN_HEIGHT,
+): ContainRect {
+  if (source.width <= 0 || source.height <= 0) {
+    throw new Error("source image must have positive dimensions");
+  }
+  const scale = Math.min(targetWidth / source.width, targetHeight / source.height);
+  const dw = source.width * scale;
+  const dh = source.height * scale;
+  return {
+    dx: (targetWidth - dw) / 2,
+    dy: (targetHeight - dh) / 2,
+    dw,
+    dh,
+  };
+}
+
 /** The protocol's frame delay is one byte; stay in a usable animation range. */
 export function clampDelayMs(value: number): number {
   if (!Number.isFinite(value)) return 50;
@@ -49,6 +81,9 @@ export function clampDelayMs(value: number): number {
 
 export const MAX_SOURCE_DIMENSION = 8192;
 export const MAX_SOURCE_PIXELS = 4096 * 4096;
+
+/** The editor can load longer GIFs, then choose at most 106 frames to send. */
+export const MAX_DECODABLE_FRAMES = 400;
 
 export function assertFrameBudget(
   frameCount: number,
@@ -60,6 +95,20 @@ export function assertFrameBudget(
   if (frameCount > limit) {
     throw new Error(
       `o arquivo tem ${frameCount} frames; o limite desta tela é ${limit}`,
+    );
+  }
+}
+
+export function assertDecodableFrames(
+  frameCount: number,
+  limit = MAX_DECODABLE_FRAMES,
+): void {
+  if (!Number.isInteger(frameCount) || frameCount < 1) {
+    throw new Error("o arquivo não contém frames");
+  }
+  if (frameCount > limit) {
+    throw new Error(
+      `o GIF tem ${frameCount} frames; o editor suporta até ${limit} frames`,
     );
   }
 }
@@ -78,15 +127,16 @@ export function assertSourceDimensions(width: number, height: number): void {
   }
 }
 
-type CoverDrawer = (
+type FrameDrawer = (
   source: CanvasImageSource,
   sourceWidth: number,
   sourceHeight: number,
+  fit: ScreenFit,
 ) => Uint8ClampedArray;
 
-let coverDrawer: CoverDrawer | null = null;
+let frameDrawer: FrameDrawer | null = null;
 
-function createCoverDrawer(): CoverDrawer {
+function createFrameDrawer(): FrameDrawer {
   const canvas = document.createElement("canvas");
   canvas.width = SCREEN_WIDTH;
   canvas.height = SCREEN_HEIGHT;
@@ -94,35 +144,53 @@ function createCoverDrawer(): CoverDrawer {
   if (!ctx) throw new Error("não foi possível preparar o canvas da tela");
   ctx.imageSmoothingEnabled = true;
 
-  return (source, sourceWidth, sourceHeight) => {
-    const crop = fitToScreen({ width: sourceWidth, height: sourceHeight });
+  return (source, sourceWidth, sourceHeight, fit) => {
     ctx.clearRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
-    ctx.drawImage(
-      source,
-      crop.sx,
-      crop.sy,
-      crop.sw,
-      crop.sh,
-      0,
-      0,
-      SCREEN_WIDTH,
-      SCREEN_HEIGHT,
-    );
+    if (fit === "contain") {
+      const rect = fitContain({ width: sourceWidth, height: sourceHeight });
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+      ctx.drawImage(
+        source,
+        0,
+        0,
+        sourceWidth,
+        sourceHeight,
+        rect.dx,
+        rect.dy,
+        rect.dw,
+        rect.dh,
+      );
+    } else {
+      const crop = fitToScreen({ width: sourceWidth, height: sourceHeight });
+      ctx.drawImage(
+        source,
+        crop.sx,
+        crop.sy,
+        crop.sw,
+        crop.sh,
+        0,
+        0,
+        SCREEN_WIDTH,
+        SCREEN_HEIGHT,
+      );
+    }
     // getImageData already returns a detached copy; no extra wrapper needed.
     return ctx.getImageData(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT).data;
   };
 }
 
-function drawCover(
+function drawFrame(
   source: CanvasImageSource,
   sourceWidth: number,
   sourceHeight: number,
+  fit: ScreenFit,
 ): Uint8ClampedArray {
-  coverDrawer ??= createCoverDrawer();
-  return coverDrawer(source, sourceWidth, sourceHeight);
+  frameDrawer ??= createFrameDrawer();
+  return frameDrawer(source, sourceWidth, sourceHeight, fit);
 }
 
-async function decodeGif(file: File): Promise<ScreenAnimation> {
+async function decodeGif(file: File, fit: ScreenFit): Promise<ScreenAnimation> {
   if (typeof ImageDecoder === "undefined") {
     throw new Error("este navegador não suporta GIF animado; use Chrome ou Edge");
   }
@@ -136,14 +204,16 @@ async function decodeGif(file: File): Promise<ScreenAnimation> {
     if (!track || track.frameCount < 1) {
       throw new Error("o GIF não contém frames");
     }
-    assertFrameBudget(track.frameCount);
+    assertDecodableFrames(track.frameCount);
     const frames: Uint8ClampedArray[] = [];
     const durations: number[] = [];
     for (let i = 0; i < track.frameCount; i++) {
       const { image } = await decoder.decode({ frameIndex: i, completeFramesOnly: true });
       try {
         assertSourceDimensions(image.displayWidth, image.displayHeight);
-        frames.push(drawCover(image, image.displayWidth, image.displayHeight));
+        frames.push(
+          drawFrame(image, image.displayWidth, image.displayHeight, fit),
+        );
         if (image.duration && image.duration > 0) {
           durations.push(image.duration / 1000);
         }
@@ -166,12 +236,16 @@ async function decodeGif(file: File): Promise<ScreenAnimation> {
   }
 }
 
-export async function decodeScreenFile(file: File): Promise<ScreenAnimation> {
+export async function decodeScreenFile(
+  file: File,
+  options: { fit?: ScreenFit } = {},
+): Promise<ScreenAnimation> {
+  const fit = options.fit ?? "cover";
   if (!file.type.startsWith("image/") && !/\.(gif|png|webp|jpe?g)$/i.test(file.name)) {
     throw new Error("selecione um arquivo de imagem (PNG, GIF, WebP ou JPEG)");
   }
   if (file.type === "image/gif" || /\.gif$/i.test(file.name)) {
-    return decodeGif(file);
+    return decodeGif(file, fit);
   }
   const bitmap = await createImageBitmap(file);
   try {
@@ -180,7 +254,7 @@ export async function decodeScreenFile(file: File): Promise<ScreenAnimation> {
       width: SCREEN_WIDTH,
       height: SCREEN_HEIGHT,
       delayMs: 0,
-      frames: [drawCover(bitmap, bitmap.width, bitmap.height)],
+      frames: [drawFrame(bitmap, bitmap.width, bitmap.height, fit)],
     };
   } finally {
     bitmap.close();
