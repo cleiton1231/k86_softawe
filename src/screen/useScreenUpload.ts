@@ -22,7 +22,7 @@ type EditableFields = {
 
 export type ScreenUploadState =
   | { status: "idle" }
-  | { status: "decoding"; fileName: string }
+  | { status: "decoding"; fileName: string; fit: ScreenFit }
   | ({ status: "ready" } & EditableFields)
   | ({ status: "sending"; done: number; total: number } & EditableFields)
   | { status: "done"; fileName: string; slot: number; frameCount: number }
@@ -61,7 +61,7 @@ export function useScreenUpload() {
     }
 
     sourceFileRef.current = file;
-    setState({ status: "decoding", fileName: file.name });
+    setState({ status: "decoding", fileName: file.name, fit: "cover" });
     try {
       const animation = await decodeScreenFile(file, { fit: "cover" });
       if (token !== decodeTokenRef.current) return;
@@ -99,7 +99,7 @@ export function useScreenUpload() {
         slot: state.slot,
         selectedFrames: state.selectedFrames,
       };
-      setState({ status: "decoding", fileName: state.fileName });
+      setState({ status: "decoding", fileName: state.fileName, fit });
 
       void (async () => {
         try {

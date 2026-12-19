@@ -116,7 +116,10 @@ describe("useScreenUpload", () => {
 
   it("re-decodes with contain fit while preserving the selection", async () => {
     const frames = [0, 1, 2].map(() => new Uint8ClampedArray(4));
-    decode.mockResolvedValue({ width: 240, height: 135, delayMs: 80, frames });
+    const refit = deferred<ScreenAnimation>();
+    decode
+      .mockResolvedValueOnce({ width: 240, height: 135, delayMs: 80, frames })
+      .mockReturnValueOnce(refit.promise);
 
     const { result } = renderHook(() => useScreenUpload());
     await act(async () => {
@@ -127,6 +130,14 @@ describe("useScreenUpload", () => {
     });
     act(() => {
       result.current.setFit("contain");
+    });
+    expect(result.current.state).toMatchObject({
+      status: "decoding",
+      fit: "contain",
+    });
+    await act(async () => {
+      refit.resolve({ width: 240, height: 135, delayMs: 80, frames });
+      await Promise.resolve();
     });
     await waitFor(() =>
       expect(result.current.state).toMatchObject({ status: "ready", fit: "contain" }),

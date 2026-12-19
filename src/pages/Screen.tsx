@@ -40,7 +40,12 @@ export default function ScreenPage({ onNavigate }: ScreenPageProps) {
   const animation = editable ? state.animation : undefined;
   const delayMs = editable ? state.delayMs : 50;
   const slot = editable ? state.slot : 4;
-  const fit: ScreenFit = editable ? state.fit : "cover";
+  const fit: ScreenFit =
+    state.status === "ready" || state.status === "sending"
+      ? state.fit
+      : state.status === "decoding"
+        ? state.fit
+        : "cover";
   const selectedFrames = editable ? state.selectedFrames : [];
   const selectedCount = selectedFrames.length;
   const selectedSet = new Set(selectedFrames);
