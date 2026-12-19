@@ -234,7 +234,11 @@ export function useScreenUpload() {
         });
       } catch (error) {
         if (controller.signal.aborted) {
-          setState({ status: "idle" });
+          // Only clear the state when this aborted send still owns it. If a
+          // new file/send replaced the controller, keep the newer state.
+          if (abortRef.current === controller) {
+            setState({ status: "idle" });
+          }
           return;
         }
         setState({ status: "error", message: errorMessage(error) });

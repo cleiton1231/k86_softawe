@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from "react";
 import type { RouteId } from "../app/routes";
 import { useDeviceContext } from "../hid/device-context";
 import { hasNativeHid } from "../hid/native";
@@ -9,6 +16,42 @@ import { useScreenUpload } from "../screen/useScreenUpload";
 type ScreenPageProps = {
   onNavigate: (route: RouteId) => void;
 };
+
+type FrameButtonProps = {
+  index: number;
+  current: boolean;
+  selected: boolean;
+  onSelect: (index: number) => void;
+};
+
+const FrameButton = memo(function FrameButton({
+  index,
+  current,
+  selected,
+  onSelect,
+}: FrameButtonProps) {
+  const className = [
+    "screen-frame-button",
+    selected ? "is-selected" : "is-excluded",
+    current ? "is-current" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-current={current ? "true" : undefined}
+      onClick={() => onSelect(index)}
+    >
+      {index + 1}
+      <span className="sr-only">
+        {selected ? " selecionado" : " excluído"}
+      </span>
+    </button>
+  );
+});
 
 export default function ScreenPage({ onNavigate }: ScreenPageProps) {
   const { state: connectionState } = useDeviceContext();
@@ -91,18 +134,27 @@ export default function ScreenPage({ onNavigate }: ScreenPageProps) {
       return;
     }
     const currentPosition = selectedFrames.indexOf(frameIndex);
+    if (currentPosition < 0) {
+      // If the preview is parked on an excluded frame, jump to the first
+      // selected frame immediately instead of showing the excluded one for a
+      // whole delay interval.
+      setFrameIndex(selectedFrames[0]);
+      return;
+    }
     const nextFrame =
       selectedFrames[(currentPosition + 1) % selectedFrames.length];
+    // The protocol allows delay 0, but the preview never ticks faster than
+    // 10 ms to avoid a runaway timer on very low delays.
     const timer = window.setTimeout(() => {
       setFrameIndex(nextFrame);
     }, Math.max(10, delayMs));
     return () => window.clearTimeout(timer);
   }, [playing, animation, state.status, selectedFrames, frameIndex, delayMs]);
 
-  const selectFrame = (index: number) => {
+  const selectFrame = useCallback((index: number) => {
     setPlaying(false);
     setFrameIndex(index);
-  };
+  }, []);
 
   const toggleCurrentFrame = () => {
     setPlaying(false);
@@ -235,29 +287,16 @@ export default function ScreenPage({ onNavigate }: ScreenPageProps) {
                 {animation.frames.length === 1 ? "" : "s"} · selecionados{" "}
                 {selectedCount}/{maxFrames}
               </p>
-              <div className="screen-timeline" role="list" aria-label="Frames">
-                {animation.frames.map((_, index) => {
-                  const isSelected = selectedSet.has(index);
-                  const isCurrent = index === frameIndex;
-                  const className = [
-                    "screen-frame-button",
-                    isSelected ? "is-selected" : "is-excluded",
-                    isCurrent ? "is-current" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ");
-                  return (
-                    <button
-                      key={index}
-                      type="button"
-                      className={className}
-                      aria-current={isCurrent ? "true" : undefined}
-                      onClick={() => selectFrame(index)}
-                    >
-                      {index + 1}
-                    </button>
-                  );
-                })}
+              <div className="screen-timeline" role="group" aria-label="Frames">
+                {animation.frames.map((_, index) => (
+                  <FrameButton
+                    key={index}
+                    index={index}
+                    current={index === frameIndex}
+                    selected={selectedSet.has(index)}
+                    onSelect={selectFrame}
+                  />
+                ))}
               </div>
               {animation.frames.length > 1 ? (
                 <div className="screen-editor-controls">

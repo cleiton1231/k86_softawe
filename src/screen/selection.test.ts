@@ -14,6 +14,11 @@ describe("autoSelectFrames", () => {
     expect(new Set(selected).size).toBe(106);
   });
 
+  it("spaces small selections explicitly", () => {
+    expect(autoSelectFrames(5, 3)).toEqual([0, 2, 4]);
+    expect(autoSelectFrames(10, 4)).toEqual([0, 3, 6, 9]);
+  });
+
   it("returns an empty list for an empty GIF", () => {
     expect(autoSelectFrames(0, 106)).toEqual([]);
   });

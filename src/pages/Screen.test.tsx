@@ -169,9 +169,9 @@ describe("ScreenPage", () => {
         await Promise.resolve();
       });
 
-      const timeline = screen.getByRole("list", { name: "Frames" });
+      const timeline = screen.getByRole("group", { name: "Frames" });
       expect(screen.getByText(/2 frames/i)).toBeInTheDocument();
-      expect(within(timeline).getByRole("button", { name: "1" })).toHaveAttribute(
+      expect(within(timeline).getByRole("button", { name: /^1\b/ })).toHaveAttribute(
         "aria-current",
         "true",
       );
@@ -180,7 +180,7 @@ describe("ScreenPage", () => {
       act(() => {
         vi.advanceTimersByTime(80);
       });
-      expect(within(timeline).getByRole("button", { name: "2" })).toHaveAttribute(
+      expect(within(timeline).getByRole("button", { name: /^2\b/ })).toHaveAttribute(
         "aria-current",
         "true",
       );
@@ -189,10 +189,87 @@ describe("ScreenPage", () => {
       act(() => {
         vi.advanceTimersByTime(160);
       });
-      expect(within(timeline).getByRole("button", { name: "2" })).toHaveAttribute(
+      expect(within(timeline).getByRole("button", { name: /^2\b/ })).toHaveAttribute(
         "aria-current",
         "true",
       );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("jumps to selected frames, loops, pauses on click and stops on edit", async () => {
+    vi.useFakeTimers();
+    try {
+      const frames = [0, 1, 2].map(() => new Uint8ClampedArray(240 * 135 * 4));
+      mockDecode.mockResolvedValue({ width: 240, height: 135, delayMs: 80, frames });
+      (window as { k86Native?: unknown }).k86Native = {};
+      mockUseDeviceContext.mockReturnValue(
+        context({ status: "connected", session: writeSession }, "webhid"),
+      );
+      render(<ScreenPage onNavigate={vi.fn()} />);
+
+      fireEvent.change(screen.getByLabelText("Escolher arquivo de imagem ou GIF"), {
+        target: {
+          files: [new File([new Uint8Array([1, 2, 3])], "three.gif", { type: "image/gif" })],
+        },
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      const timeline = screen.getByRole("group", { name: "Frames" });
+      expect(
+        within(timeline).getByRole("button", { name: /^1\b/ }),
+      ).toHaveAccessibleName("1 selecionado");
+      fireEvent.click(screen.getByRole("button", { name: "Remover frame atual" }));
+      expect(
+        within(timeline).getByRole("button", { name: /^1\b/ }),
+      ).toHaveAccessibleName("1 excluído");
+
+      fireEvent.click(screen.getByRole("button", { name: "Reproduzir" }));
+      // Current frame 0 is excluded, so playback starts immediately at frame 1.
+      expect(within(timeline).getByRole("button", { name: /^2\b/ })).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
+      act(() => {
+        vi.advanceTimersByTime(80);
+      });
+      expect(within(timeline).getByRole("button", { name: /^3\b/ })).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
+      act(() => {
+        vi.advanceTimersByTime(80);
+      });
+      expect(within(timeline).getByRole("button", { name: /^2\b/ })).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
+
+      // Clicking a frame pauses playback.
+      fireEvent.click(within(timeline).getByRole("button", { name: /^3\b/ }));
+      act(() => {
+        vi.advanceTimersByTime(240);
+      });
+      expect(within(timeline).getByRole("button", { name: /^3\b/ })).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
+
+      // Editing the selection while playing also pauses it.
+      fireEvent.click(screen.getByRole("button", { name: "Reproduzir" }));
+      fireEvent.click(screen.getByRole("button", { name: "Remover frame atual" }));
+      act(() => {
+        vi.advanceTimersByTime(240);
+      });
+      expect(within(timeline).getByRole("button", { name: /^3\b/ })).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
+      expect(screen.queryByRole("button", { name: "Pausar" })).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }

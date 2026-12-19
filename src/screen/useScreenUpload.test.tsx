@@ -147,4 +147,93 @@ describe("useScreenUpload", () => {
     if (result.current.state.status !== "ready") throw new Error("not ready");
     expect(result.current.state.selectedFrames).toEqual([0, 2]);
   });
+
+  it("autoSelect restores 106 frames and rescales the delay for long GIFs", async () => {
+    const frames = Array.from({ length: 146 }, () => new Uint8ClampedArray(4));
+    decode.mockResolvedValue({ width: 240, height: 135, delayMs: 100, frames });
+
+    const { result } = renderHook(() => useScreenUpload());
+    await act(async () => {
+      await result.current.loadFile(file("big.gif"));
+    });
+    act(() => {
+      result.current.toggleSelectedFrame(0);
+    });
+    act(() => {
+      result.current.setDelayMs(200);
+    });
+    act(() => {
+      result.current.autoSelect();
+    });
+
+    if (result.current.state.status !== "ready") throw new Error("not ready");
+    expect(result.current.state.selectedFrames).toHaveLength(106);
+    expect(result.current.state.selectedFrames[0]).toBe(0);
+    expect(result.current.state.delayMs).toBe(138);
+  });
+
+  it("autoSelect keeps the current delay for GIFs that fit", async () => {
+    const frames = [0, 1, 2].map(() => new Uint8ClampedArray(4));
+    decode.mockResolvedValue({ width: 240, height: 135, delayMs: 80, frames });
+
+    const { result } = renderHook(() => useScreenUpload());
+    await act(async () => {
+      await result.current.loadFile(file("three.gif"));
+    });
+    act(() => {
+      result.current.toggleSelectedFrame(0);
+    });
+    act(() => {
+      result.current.setDelayMs(200);
+    });
+    act(() => {
+      result.current.autoSelect();
+    });
+
+    if (result.current.state.status !== "ready") throw new Error("not ready");
+    expect(result.current.state.selectedFrames).toEqual([0, 1, 2]);
+    expect(result.current.state.delayMs).toBe(200);
+  });
+
+  it("does not clear a newly loaded file when an aborted send settles later", async () => {
+    const frames = [0, 1].map(() => new Uint8ClampedArray(4));
+    decode.mockResolvedValue({ width: 240, height: 135, delayMs: 80, frames });
+    let rejectSend: (reason?: unknown) => void = () => {};
+    const send = vi.fn(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectSend = reject;
+        }),
+    );
+
+    const { result } = renderHook(() => useScreenUpload());
+    await act(async () => {
+      await result.current.loadFile(file("old.gif"));
+    });
+    let sendPromise: Promise<void> = Promise.resolve();
+    act(() => {
+      sendPromise = result.current.send({
+        writesAllowed: true,
+        sendScreenAnimation: send,
+      } as never);
+    });
+    expect(result.current.state.status).toBe("sending");
+
+    await act(async () => {
+      await result.current.loadFile(file("new.gif"));
+    });
+    expect(result.current.state).toMatchObject({
+      status: "ready",
+      fileName: "new.gif",
+    });
+
+    await act(async () => {
+      rejectSend(new Error("cancelado"));
+      await sendPromise;
+    });
+    expect(result.current.state).toMatchObject({
+      status: "ready",
+      fileName: "new.gif",
+    });
+  });
 });
