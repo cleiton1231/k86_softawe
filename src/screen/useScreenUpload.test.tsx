@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScreenAnimation } from "./decode";
 import { useScreenUpload } from "./useScreenUpload";
@@ -70,5 +70,70 @@ describe("useScreenUpload", () => {
       status: "ready",
       fileName: "second.gif",
     });
+  });
+
+  it("auto-selects 106 frames and scales the delay for a 146-frame GIF", async () => {
+    const frames = Array.from({ length: 146 }, () => new Uint8ClampedArray(4));
+    decode.mockResolvedValue({ width: 240, height: 135, delayMs: 100, frames });
+
+    const { result } = renderHook(() => useScreenUpload());
+    await act(async () => {
+      await result.current.loadFile(file("big.gif"));
+    });
+
+    expect(result.current.state).toMatchObject({ status: "ready", delayMs: 138 });
+    if (result.current.state.status !== "ready") throw new Error("not ready");
+    expect(result.current.state.selectedFrames).toHaveLength(106);
+    expect(result.current.state.selectedFrames[0]).toBe(0);
+    expect(result.current.state.selectedFrames[105]).toBe(145);
+  });
+
+  it("sends only the selected frames in order", async () => {
+    const frames = [0, 1, 2].map((n) => new Uint8ClampedArray([n]));
+    decode.mockResolvedValue({ width: 240, height: 135, delayMs: 80, frames });
+    const send = vi.fn().mockResolvedValue(undefined);
+
+    const { result } = renderHook(() => useScreenUpload());
+    await act(async () => {
+      await result.current.loadFile(file("three.gif"));
+    });
+    act(() => {
+      result.current.toggleSelectedFrame(1);
+    });
+    await act(async () => {
+      await result.current.send({
+        writesAllowed: true,
+        sendScreenAnimation: send,
+      } as never);
+    });
+
+    const [animation] = send.mock.calls[0];
+    expect(animation.frames).toHaveLength(2);
+    expect(Array.from(animation.frames[0])).toEqual([0]);
+    expect(Array.from(animation.frames[1])).toEqual([2]);
+    expect(animation.delayMs).toBe(80);
+  });
+
+  it("re-decodes with contain fit while preserving the selection", async () => {
+    const frames = [0, 1, 2].map(() => new Uint8ClampedArray(4));
+    decode.mockResolvedValue({ width: 240, height: 135, delayMs: 80, frames });
+
+    const { result } = renderHook(() => useScreenUpload());
+    await act(async () => {
+      await result.current.loadFile(file("three.gif"));
+    });
+    act(() => {
+      result.current.toggleSelectedFrame(1);
+    });
+    act(() => {
+      result.current.setFit("contain");
+    });
+    await waitFor(() =>
+      expect(result.current.state).toMatchObject({ status: "ready", fit: "contain" }),
+    );
+
+    expect(decode).toHaveBeenLastCalledWith(expect.any(File), { fit: "contain" });
+    if (result.current.state.status !== "ready") throw new Error("not ready");
+    expect(result.current.state.selectedFrames).toEqual([0, 2]);
   });
 });
