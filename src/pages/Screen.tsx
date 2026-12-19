@@ -3,6 +3,7 @@ import type { RouteId } from "../app/routes";
 import { useDeviceContext } from "../hid/device-context";
 import { hasNativeHid } from "../hid/native";
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from "../protocol/screen";
+import type { ScreenFit } from "../screen/decode";
 import { useScreenUpload } from "../screen/useScreenUpload";
 
 type ScreenPageProps = {
@@ -21,37 +22,45 @@ export default function ScreenPage({ onNavigate }: ScreenPageProps) {
     loadFile,
     setDelayMs,
     setSlot,
+    setFit,
+    toggleSelectedFrame,
+    autoSelect,
     send,
     cancel,
     reset,
   } = useScreenUpload();
   const [confirming, setConfirming] = useState(false);
   const [frameIndex, setFrameIndex] = useState(0);
+  const [playing, setPlaying] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageDataRef = useRef<ImageData | null>(null);
 
-  const animation =
-    state.status === "ready" || state.status === "sending"
-      ? state.animation
-      : undefined;
-  const delayMs =
-    state.status === "ready" || state.status === "sending" ? state.delayMs : 50;
-  const slot =
-    state.status === "ready" || state.status === "sending" ? state.slot : 4;
+  const editable = state.status === "ready" || state.status === "sending";
+  const animation = editable ? state.animation : undefined;
+  const delayMs = editable ? state.delayMs : 50;
+  const slot = editable ? state.slot : 4;
+  const fit: ScreenFit = editable ? state.fit : "cover";
+  const selectedFrames = editable ? state.selectedFrames : [];
+  const selectedCount = selectedFrames.length;
+  const selectedSet = new Set(selectedFrames);
   const sending = state.status === "sending";
+  const currentSelected = selectedSet.has(frameIndex);
   // WebHID takes ~100 ms per feature report; a single frame already has 1.158
   // pages. Animations are only practical through the Electron native bridge.
-  const desktopOnly = !native && (animation?.frames.length ?? 0) > 1;
+  const desktopOnly = !native && selectedCount > 1;
   const canSend =
     Boolean(session?.writesAllowed) &&
     !isDemo &&
     !desktopOnly &&
     state.status === "ready" &&
-    Boolean(animation);
+    Boolean(animation) &&
+    selectedCount > 0 &&
+    selectedCount <= maxFrames;
 
   useEffect(() => {
     setFrameIndex(0);
+    setPlaying(false);
   }, [animation]);
 
   useEffect(() => {
@@ -65,6 +74,40 @@ export default function ScreenPage({ onNavigate }: ScreenPageProps) {
     image.data.set(frame);
     ctx.putImageData(image, 0, 0);
   }, [animation, frameIndex]);
+
+  useEffect(() => {
+    if (!playing) return;
+    if (
+      !animation ||
+      state.status !== "ready" ||
+      selectedFrames.length < 2
+    ) {
+      setPlaying(false);
+      return;
+    }
+    const currentPosition = selectedFrames.indexOf(frameIndex);
+    const nextFrame =
+      selectedFrames[(currentPosition + 1) % selectedFrames.length];
+    const timer = window.setTimeout(() => {
+      setFrameIndex(nextFrame);
+    }, Math.max(10, delayMs));
+    return () => window.clearTimeout(timer);
+  }, [playing, animation, state.status, selectedFrames, frameIndex, delayMs]);
+
+  const selectFrame = (index: number) => {
+    setPlaying(false);
+    setFrameIndex(index);
+  };
+
+  const toggleCurrentFrame = () => {
+    setPlaying(false);
+    toggleSelectedFrame(frameIndex);
+  };
+
+  const handleAutoSelect = () => {
+    setPlaying(false);
+    autoSelect();
+  };
 
   const chooseFile = () => {
     setConfirming(false);
@@ -84,8 +127,9 @@ export default function ScreenPage({ onNavigate }: ScreenPageProps) {
     void send(session);
   };
 
-  const frameCount = animation?.frames.length ?? 1;
-  const estimatedSeconds = Math.max(1, Math.ceil(frameCount * 3.6));
+  const sourceFrameCount = animation?.frames.length ?? 1;
+  const estimatedFrames = selectedCount || sourceFrameCount;
+  const estimatedSeconds = Math.max(1, Math.ceil(estimatedFrames * 3.6));
   const estimatedTime =
     estimatedSeconds < 60
       ? `${estimatedSeconds} s`
@@ -183,25 +227,78 @@ export default function ScreenPage({ onNavigate }: ScreenPageProps) {
             <div className="screen-frame-strip">
               <p className="screen-frame-meta">
                 {animation.frames.length} frame
-                {animation.frames.length === 1 ? "" : "s"} · limite {maxFrames}
+                {animation.frames.length === 1 ? "" : "s"} · selecionados{" "}
+                {selectedCount}/{maxFrames}
               </p>
               <div className="screen-timeline" role="list" aria-label="Frames">
-                {animation.frames.map((_, index) => (
-                  <button
-                    key={index}
-                    type="button"
-                    className={
-                      index === frameIndex
-                        ? "screen-frame-button is-current"
-                        : "screen-frame-button"
-                    }
-                    aria-current={index === frameIndex ? "true" : undefined}
-                    onClick={() => setFrameIndex(index)}
-                  >
-                    {index + 1}
-                  </button>
-                ))}
+                {animation.frames.map((_, index) => {
+                  const isSelected = selectedSet.has(index);
+                  const isCurrent = index === frameIndex;
+                  const className = [
+                    "screen-frame-button",
+                    isSelected ? "is-selected" : "is-excluded",
+                    isCurrent ? "is-current" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ");
+                  return (
+                    <button
+                      key={index}
+                      type="button"
+                      className={className}
+                      aria-current={isCurrent ? "true" : undefined}
+                      onClick={() => selectFrame(index)}
+                    >
+                      {index + 1}
+                    </button>
+                  );
+                })}
               </div>
+              {animation.frames.length > 1 ? (
+                <div className="screen-editor-controls">
+                  {selectedCount > 1 ? (
+                    <button
+                      type="button"
+                      className="button"
+                      onClick={() => setPlaying((value) => !value)}
+                    >
+                      {playing ? "Pausar" : "Reproduzir"}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={toggleCurrentFrame}
+                    disabled={
+                      state.status !== "ready" ||
+                      (currentSelected
+                        ? selectedCount <= 1
+                        : selectedCount >= maxFrames)
+                    }
+                  >
+                    {currentSelected
+                      ? "Remover frame atual"
+                      : "Incluir frame atual"}
+                  </button>
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={handleAutoSelect}
+                    disabled={state.status !== "ready"}
+                  >
+                    {animation.frames.length > maxFrames
+                      ? `Selecionar ${maxFrames} (automático)`
+                      : "Selecionar todos"}
+                  </button>
+                </div>
+              ) : null}
+              {animation.frames.length > maxFrames ? (
+                <p className="screen-editor-note">
+                  O GIF tem {animation.frames.length} frames; o limite da tela é{" "}
+                  {maxFrames}. A seleção automática distribui os frames por igual
+                  e ajusta o delay para manter a duração.
+                </p>
+              ) : null}
             </div>
           ) : null}
         </section>
@@ -248,6 +345,17 @@ export default function ScreenPage({ onNavigate }: ScreenPageProps) {
                     Slot {value + 1}
                   </option>
                 ))}
+              </select>
+            </label>
+            <label>
+              <span>Enquadramento</span>
+              <select
+                value={fit}
+                disabled={!animation || sending}
+                onChange={(event) => setFit(event.target.value as ScreenFit)}
+              >
+                <option value="cover">Cobrir (cover)</option>
+                <option value="contain">Conter (contain)</option>
               </select>
             </label>
           </div>
@@ -300,6 +408,12 @@ export default function ScreenPage({ onNavigate }: ScreenPageProps) {
                 do slot. Use cabo USB. Tempo estimado: {estimatedTime}; a carga
                 do computador e o cabo podem aumentar esse tempo.
               </p>
+              {animation && selectedCount !== animation.frames.length ? (
+                <p>
+                  Serão enviados {selectedCount} de {animation.frames.length}{" "}
+                  frames.
+                </p>
+              ) : null}
               <div className="screen-confirm-actions">
                 <button type="button" className="button button-primary" onClick={confirmSend}>
                   Confirmar envio
