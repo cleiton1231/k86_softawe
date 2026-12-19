@@ -121,6 +121,43 @@ O envio grava na flash da tela e substitui o conteúdo anterior do slot. Não h�
 erase de flash nesta tela. Use cabo USB e não desconecte o teclado durante a
 gravação.
 
+## Instalador Windows
+
+O instalador NSIS é gerado com Electron Builder:
+
+```powershell
+npm.cmd run package:win
+```
+
+- **Artefato:** `release\K86-Studio-Setup-0.1.0.exe` (~123,5 MB)
+- **SHA-256:** `FDA37A3FE1C0CA43126435649707BF0AEF33D81CDC7C1093B621CAFEAA68C34F`
+- **Sem assinatura de código:** o Windows SmartScreen pode avisar; use “Mais
+  informações” → “Executar assim mesmo” se confiar no arquivo.
+- O `node-hid` fica fora do ASAR (`app.asar.unpacked`) e usa os prebuilds N-API;
+  `npmRebuild` fica desligado para não chamar `node-gyp`.
+- Fuses aplicados: `RunAsNode` desligado, `NODE_OPTIONS` bloqueado, inspeção por
+  CLI desligada, criptografia de cookies ligada e `OnlyLoadAppFromAsar` ligado.
+- O instalador cria atalhos “K86 Studio” na área de trabalho e no Menu Iniciar
+  apontando para o executável instalado. O atalho atual criado manualmente
+  continua apontando para o projeto em `node_modules`; depois de instalar, o
+  antigo pode ser removido.
+- Para gerar só a pasta `release\win-unpacked` (mais rápido): `npm.cmd run
+  package:dir`.
+- O pacote `win-unpacked` foi validado sem abrir janela com `K86_SMOKE=1`:
+
+```powershell
+$env:K86_SMOKE = "1"
+$env:K86_SMOKE_OUT = "$env:TEMP\k86-smoke.json"
+Start-Process ".\release\win-unpacked\K86 Studio.exe" -Wait -WindowStyle Hidden
+Remove-Item Env:K86_SMOKE, Env:K86_SMOKE_OUT
+Get-Content "$env:TEMP\k86-smoke.json"
+# {"smoke":true,"index":true,"icon":true,"hidDevices":20}
+```
+
+A instalação gráfica do NSIS não foi executada automaticamente para não abrir
+janelas durante o uso do usuário; o instalador e o pacote descompactado foram
+verificados por estrutura, hash e smoke test headless.
+
 ## Scripts
 
 ```powershell
@@ -129,6 +166,8 @@ npm.cmd run dev        # servidor Vite para o modo navegador
 npm.cmd run electron:dev    # Vite + Electron (desenvolvimento)
 npm.cmd run electron:debug  # Vite + Electron com CDP na porta 9223
 npm.cmd run electron:start  # build de produção + Electron
+npm.cmd run package:dir     # gera release\win-unpacked
+npm.cmd run package:win     # gera o instalador NSIS em release\
 npm.cmd run typecheck # checa os tipos sem gerar o bundle
 npm.cmd run test      # roda os testes em modo watch
 npm.cmd run test:run  # roda os testes uma vez
@@ -158,9 +197,12 @@ tests/
   security/     guarda contra APIs de rede no código do app
 docs/
   analysis/     notas de protocolo e evidências
+  plans/        planos de implementação recentes
   qa/           checklists de hardware e capturas da validação
   reviews/      revisões independentes de segurança e performance
-  superpowers/  design e planos
+  superpowers/  design e planos da fundação
+electron-builder.yml  pacote NSIS, ASAR/unpack e fuses
+release/              artefatos gerados (ignorados pelo git)
 ```
 
 Documentação principal:
@@ -168,6 +210,8 @@ Documentação principal:
 - [Design do K86 Studio](docs/superpowers/specs/2026-11-12-k86-studio-design.md)
 - [Plano da fundação](docs/superpowers/plans/2026-11-12-foundation.md)
 - [Plano da tela/GIF](docs/superpowers/plans/2026-11-12-screen-gif.md)
+- [Plano do editor de GIF](docs/plans/2026-12-19-gif-editor.md)
+- [Plano do instalador desktop](docs/plans/2026-12-19-desktop-installer.md)
 - [Protocolo do K86 — fundação](docs/analysis/protocol-k86.md)
 - [Protocolo da tela](docs/analysis/protocol-k86-screen.md)
 - [Checklist de hardware — fundação](docs/qa/hardware-checklist.md)

@@ -33,15 +33,25 @@ distribuído.
 
 ## Distribuição binária
 
-Antes de publicar um instalador ou executável:
+A configuração `electron-builder.yml` já:
 
-1. Incluir este arquivo, `LICENSE` e os avisos de licença do Electron/Chromium.
-2. Empacotar o `node-hid` fora do ASAR (`asarUnpack`), porque ele contém código
-   nativo.
-3. Aplicar os fuses do Electron para desabilitar `runAsNode` e inspeção por
-   linha de comando quando não forem necessários.
-4. Assinar o executável no Windows.
-5. Disponibilizar o código-fonte correspondente sob GPL-3.0-or-later.
+1. Inclui `LICENSE` e `THIRD_PARTY_NOTICES.md` em `resources/`.
+2. Inclui `LICENSE.electron.txt` e `LICENSES.chromium.html` na raiz do
+   `release/win-unpacked/` (o instalador NSIS leva esses arquivos).
+3. Empacota o `node-hid` fora do ASAR (`app.asar.unpacked`) com os prebuilds
+   N-API.
+4. Aplica os fuses do Electron para desabilitar `runAsNode`, `NODE_OPTIONS` e
+   inspeção por linha de comando, habilitar criptografia de cookies e carregar
+   o app somente do ASAR.
+
+Antes de publicar um binário amplamente:
+
+1. Assinar o executável e o instalador no Windows (não há certificado
+   configurado; o SmartScreen avisa).
+2. Disponibilizar o código-fonte correspondente sob GPL-3.0-or-later e manter a
+   oferta de fonte.
+3. Revisar os avisos de licença do Chromium/ffmpeg para a versão do Electron
+   usada.
 
 Nada disso é necessário para usar o app a partir do código-fonte com
 `npm run electron:start`.
