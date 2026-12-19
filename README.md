@@ -107,9 +107,15 @@ com os resultados observados, as capturas e a solução de problemas, está em
 
 1. Abra **Screen**.
 2. Escolha um PNG, GIF, WebP ou JPEG.
-3. O preview mostra os frames decodificados e o limite de 106 frames.
-4. Ajuste o delay (ms) e o slot (1 a 5).
-5. Clique em **Enviar para a tela** e confirme.
+3. GIFs de até 400 frames são aceitos no editor. Se o GIF passar de 106 frames,
+   o app seleciona 106 distribuídos por igual e ajusta o delay para manter a
+   duração.
+4. Use a timeline e **Reproduzir/Pausar** para ver o preview animado. Dá para
+   remover ou incluir o frame atual, usar **Selecionar 106 (automático)** /
+   **Selecionar todos** e escolher **Cobrir (cover)** ou **Conter (contain)**.
+5. Ajuste o delay (ms) e o slot (1 a 5). O tempo estimado aparece na confirmação
+   e considera apenas os frames selecionados.
+6. Clique em **Enviar para a tela** e confirme.
 
 O envio grava na flash da tela e substitui o conteúdo anterior do slot. Não há
 erase de flash nesta tela. Use cabo USB e não desconecte o teclado durante a
